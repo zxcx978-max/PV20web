@@ -236,3 +236,52 @@ label.inline { display: inline-flex; gap: 6px; align-items: center; font-size: 1
   .pm { width: 17px; height: 26px; font-size: 0; }
   .view { padding: 8px; }
 }
+
+/* ---------- History / Trends */
+.tr-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 14px; } .tr-grid > .card { margin: 0; }
+.tr-list { max-height: calc(100vh - 110px); overflow: auto; padding: 10px; }
+.tr-list-h { display: flex; flex-direction: column; gap: 6px; position: sticky; top: -10px; background: var(--panel); padding: 2px 0 8px; z-index: 1; }
+.tr-list-h input { width: 100%; }
+.tr-grp > b { display: block; margin: 10px 0 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.tr-fold > i { display: block; font-style: normal; font-size: 12px; color: #9fb2c4; margin: 6px 0 2px 4px; }
+.tr-items a { display: block; padding: 6px 8px; border-radius: 4px; color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.3; }
+.tr-items a:hover { background: var(--panel2); } .tr-items a.on { background: #1f3b5a; box-shadow: inset 3px 0 0 var(--accent); }
+.tr-main { display: flex; flex-direction: column; min-height: calc(100vh - 110px); }
+.tr-main.full { position: fixed; inset: 6px; z-index: 50; min-height: 0; overflow: auto; }
+.tr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.tr-head h2 { margin: 0; font-size: 19px; font-weight: 600; flex: 1 1 260px; }
+.tr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tr-live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.tr-live i { width: 9px; height: 9px; border-radius: 50%; background: var(--na); }
+.tr-live.live { color: var(--ok); } .tr-live.live i { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.tr-live.frozen { color: var(--warn); } .tr-live.frozen i { background: var(--warn); }
+.tr-info { margin: 6px 0 4px; min-height: 16px; }
+.tr-chart { position: relative; flex: 1; min-height: 360px; height: calc(100vh - 400px); }
+.tr-main.full .tr-chart { height: calc(100vh - 290px); }
+.tr-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
+.tr-sec { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+.tr-sec summary { cursor: pointer; color: #b8c7d6; font-size: 13px; margin-bottom: 6px; }
+.tr-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: center; }
+.tr-lg { display: inline-flex; align-items: center; gap: 6px; background: transparent; border-color: transparent; font-size: 13px; padding: 3px 8px; }
+.tr-lg i { width: 10px; height: 10px; border-radius: 50%; } .tr-lg small { color: var(--muted); } .tr-lg b { font-variant-numeric: tabular-nums; color: #e8eff6; }
+.tr-lg.off { opacity: .4; text-decoration: line-through; }
+.tr-finder { position: relative; } .tr-finder canvas { display: block; width: 100%; height: 64px; border: 1px solid var(--line); border-radius: 4px; touch-action: none; }
+.tr-ed-top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.tr-ed-body { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 10px 0; }
+.tr-ed-pick input[type=search] { width: 100%; margin-bottom: 6px; }
+#elist { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
+#elist label { display: block; padding: 2px 0; cursor: pointer; } #elist small { color: var(--muted); }
+.tr-ed-g > b { display: block; margin: 6px 0 2px; font-size: 12px; color: var(--muted); }
+.tr-ed-sel #esel { max-height: 46vh; overflow: auto; }
+.tr-ed-row { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 4px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.tr-ed-row small { color: var(--muted); } .tr-ed-row select { padding: 3px 4px; font-size: 12px; } .tr-ed-row button { padding: 2px 8px; }
+.tr-ed-where { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-bottom: 8px; }
+@media (max-width: 900px) {
+  .tr-grid { grid-template-columns: 1fr; } .tr-list { max-height: 220px; }
+  .tr-ed-top, .tr-ed-body { grid-template-columns: 1fr 1fr; } .tr-ed-body { grid-template-columns: 1fr; }
+  .tr-chart { height: 380px; }
+}
+.tr-ed #elist label { margin: 0; flex-direction: row; color: var(--text); font-size: 13px; }
+.tr-ed-where label { flex-direction: row; margin: 0; }
+.tr-ed .row-r { gap: 8px; }
+.tr-empty[hidden] { display: none; }

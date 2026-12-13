@@ -53,6 +53,23 @@ function createSupa(cfg) {
       }
       return out;
     },
+    // long-term trends (History page): one RPC returns every signal at the best resolution for the range
+    async trend(signals, from, to, res = 'auto') {
+      if (!signals.length) return {};
+      if (!this.noTrendRpc) {
+        const r = await sb.rpc('pv20_trend', { p_signals: signals, p_from: new Date(from).toISOString(),
+          p_to: new Date(to).toISOString(), p_res: res });
+        if (!r.error) return r.data || {};
+        if (!/pv20_trend|function|schema cache/i.test(r.error.message)) throw new Error(r.error.message);
+        this.noTrendRpc = true; console.warn('pv20_trend missing — run supabase/history_v2.sql');
+      }
+      const h = await this.history(signals, from, to);   // fallback: raw table only
+      return Object.fromEntries(signals.map(s => [s, { res: h[s]?.length ? 'raw' : null, data: h[s] || [] }]));
+    },
+    async presets() {
+      const r = await sb.from('trend_presets').select('*').order('sort').order('id');
+      return r.error ? [] : r.data;
+    },
     async frame(id) {
       if (!frameCache.has(id)) frameCache.set(id, ok(await sb.from('thermal_frames').select('*').eq('id', id).single()));
       const f = frameCache.get(id), meta = S.data.frames.find(x => x.id === id);

@@ -164,3 +164,15 @@ test/       api.test.js test_uploader.py fake-db.js local-server.js
 | การ์ด Weather collector สีส้ม | task PV20_Weather_Collector ไม่ได้รัน (พบตั้งแต่ 12 ธ.ค. 19:22) |
 
 ไม่มีการใช้โลโก้หรือชื่อผลิตภัณฑ์ของผู้ผลิตระบบ SCADA รายใด หน้าตาออกแบบใหม่ในสไตล์ห้องควบคุม
+
+## ประวัติระยะยาว + หน้าเทรนด์ (History v2)
+1. Supabase › SQL Editor › New query › วางไฟล์ `supabase/history_v2.sql` › Run (รันครั้งเดียว รันซ้ำได้)
+   - `signal_history` ค่าดิบ 5 นาที เก็บ 365 วัน · `signal_hourly` / `signal_daily` เก็บถาวร · `trend_presets` ชุดเทรนด์ที่บันทึกร่วม
+   - `pv20_rollup()` สรุปค่าดิบเป็นรายชั่วโมง/รายวัน (API เรียกเองทุกครั้งที่รับข้อมูล) · `pv20_trend()` ให้หน้าเว็บดึงกราฟในครั้งเดียว
+2. นำเข้าข้อมูลย้อนหลังทั้งหมด (ครั้งเดียว) บนเครื่อง Acer:
+   `python pv20_cloud_uploader.py --config config.json --import-history`
+   (inverter_log, power_daily/hourly, weather_daily, weather_hourly_archive, air_quality, ผล analytics ANA_*, FusionSolar export fs2 30 นาที)
+3. หลังจากนั้น uploader รอบปกติ (ทุกนาที) จะส่งส่วนใหม่ของไฟล์ประวัติเมื่อไฟล์เปลี่ยนเอง
+4. หน้า "ประวัติ / แนวโน้ม": เลือกชุดเทรนด์ทางซ้าย · วัน/สัปดาห์/เดือน/ปี · ◀ ▶ · Finder ลากกรอบ · อัปเดตสดทุก 1 นาที · หยุดข้อมูล
+   - เพิ่มเทรนด์ใหม่: "+ เทรนด์ใหม่" เลือกสัญญาณได้ไม่จำกัด → บันทึกเฉพาะเบราว์เซอร์นี้ หรือใช้ร่วมกันทุกคน (ต้องเข้าสู่ระบบผู้ดูแล)
+   - ความละเอียดเลือกเอง: ≤ 8 วัน ค่าดิบ, ≤ 120 วัน รายชั่วโมง, ยาวกว่านั้นรายวัน

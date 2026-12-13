@@ -213,6 +213,24 @@ export function createDemo(bundle) {
       }
       return out;
     },
+    // History page in DEMO: aggregate the simulated 5-min values; daily weather/analytics from the bundle
+    async trend(signals, from, to, res = 'auto') {
+      const span = to - from;
+      const r = res === 'auto' ? (span <= 8.05 * 864e5 ? 'raw' : span <= 121 * 864e5 ? 'hour' : 'day') : res;
+      const base = await this.history(signals, Math.max(from, to - 40 * 864e5), to);
+      const out = {};
+      for (const s of signals) {
+        const pts = base[s] || [];
+        if (!pts.length) { out[s] = { res: null, data: [] }; continue; }
+        if (r === 'raw') { out[s] = { res: 'raw', data: pts }; continue; }
+        const step = r === 'hour' ? 36e5 : 864e5, off = r === 'day' ? 7 * 36e5 : 0, b = new Map();
+        for (const [t, v] of pts) { const k = Math.floor((t + off) / step) * step - off; (b.get(k) || b.set(k, []).get(k)).push(v); }
+        out[s] = { res: r, data: [...b].map(([k, vs]) => [k, vs.reduce((a, c) => a + c, 0) / vs.length, Math.min(...vs), Math.max(...vs),
+          vs.reduce((a, c) => a + c, 0) * (r === 'day' ? 1 / 12 : 1)]) };
+      }
+      return out;
+    },
+    async presets() { return []; },
     async frame(id) { return frames.find(f => f.id === id); },
     async admin(key, action, payload) {
       if (key !== 'demo') throw new Error('wrong key (DEMO key = demo)');

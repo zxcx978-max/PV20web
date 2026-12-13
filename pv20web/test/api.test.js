@@ -210,3 +210,64 @@ test('admin: settings validated and saved', async () => {
   assert.equal(r.payload.config.alarms.inv_temp_warn, DEFAULT_CONFIG.alarms.inv_temp_warn);
   assert.equal(d.tables.settings[0].value.alarms.string_dev_pct, 12);
 });
+
+// ---------------------------------------------------------------- history v2 / trends
+import { cleanSpec, cleanPreset, BUILTIN_PRESETS } from '../public/trendspec.js';
+
+test('real collector phase tags map to signals', () => {
+  assert.equal(resolveSignal('inv.phase_A_V')?.id, 'va');
+  assert.equal(resolveSignal('inv.phase_C_I')?.id, 'ic');
+  assert.equal(resolveSignal('inv.CA_V')?.id, 'vca');
+});
+
+test('built-in trend presets are valid', () => {
+  for (const p of BUILTIN_PRESETS) assert.doesNotThrow(() => cleanPreset(p), p.id);
+  assert.throws(() => cleanSpec({ series: [{ s: 'nope' }] }), /unknown signal/);
+  assert.throws(() => cleanSpec({ series: [] }), /at least one/);
+  assert.deepEqual(cleanSpec({ range: 'x', series: [{ s: 'ac_kw', agg: 'avg', res: 'auto', color: 'red' }] }), { range: 'week', series: [{ s: 'ac_kw' }] });
+});
+
+test('ingest hourly / daily / rollup kinds', async () => {
+  const D = fakeDb(); _setDb(D);
+  const r = await call(ingest, { headers: { 'x-ingest-key': 'ing-test' }, body: { items: [
+    { kind: 'hourly', rows: [{ signal: 'wx_ghi', ts: '2025-01-01T10:30:00+07:00', avg: 500, min: 400, max: 600, n: 2 },
+                             { signal: 'bogus', ts: '2025-01-01T10:00:00+07:00', avg: 1 }, { signal: 'wx_ghi', ts: 'x', avg: 1 }] },
+    { kind: 'daily', rows: [{ signal: 'wx_tmax', day: '2025-01-01', avg: 33.2 }, { signal: 'wx_tmax', day: '1/1/25', avg: 1 }] },
+    { kind: 'rollup', from: '2025-01-01T00:00:00Z', to: '2025-01-31T00:00:00Z' },
+  ] } });
+  assert.equal(r.statusCode, 200, JSON.stringify(r.payload));
+  assert.deepEqual(r.payload.result.map(x => x.n ?? x.kind), [1, 1, 'rollup']);
+  assert.equal(D.tables.signal_hourly[0].ts, '2025-01-01T03:00:00.000Z');
+  assert.equal(D.tables.signal_daily[0].max, 33.2);
+  assert.equal(D.rpcCalls[0][0], 'pv20_rollup');
+  const bad = await call(ingest, { headers: { 'x-ingest-key': 'ing-test' }, body: { kind: 'rollup', from: '2025-01-01', to: '2025-06-01' } });
+  assert.equal(bad.statusCode, 400);
+});
+
+test('ingest tags: hour.HH -> hour_kwh, weather.* -> daily, rollup called', async () => {
+  const D = fakeDb(); _setDb(D);
+  const ts = '2026-12-13T16:56:45+07:00';
+  const rows = [{ tag: 'hour.06', value: '0.1', ts }, { tag: 'hour.16', value: '1.2', ts }, { tag: 'hour.17', value: '9', ts },
+    { tag: 'hour.18', value: '', ts }, { tag: 'weather.temp_max', value: '33.5', ts }, { tag: 'inv.active_power', value: '1.6', ts }];
+  const r = await call(ingest, { headers: { 'x-ingest-key': 'ing-test' }, body: { kind: 'tags', src: 'all_tags', rows } });
+  assert.equal(r.statusCode, 200, JSON.stringify(r.payload));
+  const hk = D.tables.signal_hourly.filter(x => x.signal === 'hour_kwh').map(x => [x.ts, x.avg]);
+  assert.deepEqual(hk, [['2026-12-12T23:00:00.000Z', 0.1], ['2026-12-13T09:00:00.000Z', 1.2]]);   // 17:00 not reached yet
+  assert.deepEqual(D.tables.signal_daily.map(x => [x.signal, x.day, x.avg]), [['wx_tmax', '2026-12-13', 33.5]]);
+  assert.ok(D.rpcCalls.some(c => c[0] === 'pv20_rollup'));
+});
+
+test('admin preset_save / preset_delete', async () => {
+  const D = fakeDb(); _setDb(D);
+  const h = { 'x-admin-key': 'adm-test' };
+  const bad = await call(admin, { headers: h, body: { action: 'preset_save', preset: { th: 'x', spec: { series: [{ s: 'zzz' }] } } } });
+  assert.equal(bad.statusCode, 400);
+  const ok = await call(admin, { headers: h, body: { action: 'preset_save', user: 'earth', preset: { th: 'ทดสอบ', spec: { range: 'day', series: [{ s: 'ac_kw' }, { s: 'inv_temp', agg: 'max' }] } } } });
+  assert.equal(ok.statusCode, 200, JSON.stringify(ok.payload));
+  assert.equal(D.tables.trend_presets[0].spec.series[1].agg, 'max');
+  const upd = await call(admin, { headers: h, body: { action: 'preset_save', preset: { id: ok.payload.id, th: 'ใหม่', spec: { series: [{ s: 'hz' }] } } } });
+  assert.equal(upd.statusCode, 200);
+  assert.equal(D.tables.trend_presets.length, 1); assert.equal(D.tables.trend_presets[0].name_th, 'ใหม่');
+  const del = await call(admin, { headers: h, body: { action: 'preset_delete', id: ok.payload.id } });
+  assert.equal(del.statusCode, 200); assert.equal(D.tables.trend_presets.length, 0);
+});

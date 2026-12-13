@@ -6,6 +6,7 @@ import { sldView } from './sld.js';
 import { forecastView, maintView, taskTable } from './fcmaint.js';
 import { thermalView, panelMapHtml } from './thermalview.js';
 import { DEFAULT_CONFIG } from './signals.js';
+import { trendsView } from './trends.js';
 
 const refreshNow = () => document.dispatchEvent(new CustomEvent('pv20-refresh'));
 const empty = cols => `<tr><td colspan="${cols}" class="muted center">${t('no_rows')}</td></tr>`;
@@ -105,55 +106,6 @@ const eventsView = {
     el.innerHTML = `<table class="tbl"><thead><tr><th>${t('time')}</th><th>${t('object')}</th><th>${t('status')}</th><th>${t('message')}</th><th>${t('user')}</th></tr></thead>
       <tbody>${rows.map(e => `<tr><td>${fmtTime(e.ts)}</td><td>${esc(e.object)}</td><td><span class="st st-${e.state}">${e.state}</span></td>
       <td>${esc(tl(e, 'message'))}</td><td>${esc(e.user_name || '')}</td></tr>`).join('') || empty(5)}</tbody></table>`;
-  },
-};
-
-// =====================================================================
-const historyView = {
-  title: 'nav_history', icon: '📈',
-  sel: JSON.parse(localStorage.getItem('pv20.hist.sel') || '["ac_kw","exp_kw","plant_day_kwh"]'), hours: 24, last: null,
-  render(root) {
-    const hs = SIGNALS.filter(s => s.hist), groups = [...new Set(hs.map(s => s.g))];
-    const nowL = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 16);
-    root.innerHTML = `<div class="hist-grid"><div class="card sigpick"><h3>${t('select_signals')}</h3>
-      <div class="row"><button id="hc">${t('clear')}</button></div>
-      ${groups.map(g => `<div class="sg"><b>${g.toUpperCase()}</b>${hs.filter(s => s.g === g).map(s => `<label><input type="checkbox" value="${s.id}"
-        ${this.sel.includes(s.id) ? 'checked' : ''}> ${esc(tl(s))} <small>${esc(s.unit)}</small></label>`).join('')}</div>`).join('')}</div>
-      <div class="card"><div class="toolbar"><div class="seg">${[6, 24, 72, 168, 720].map(h => `<button data-h="${h}" class="${h === this.hours ? 'on' : ''}">${h < 48 ? h + ' ' + t('h') : h / 24 + ' ' + t('d')}</button>`).join('')}</div>
-        <label class="inline">${t('from')} <input type="datetime-local" id="hf" value="${new Date(Date.now() + 7 * 36e5 - this.hours * 36e5).toISOString().slice(0, 16)}"></label>
-        <label class="inline">${t('to')} <input type="datetime-local" id="ht" value="${nowL}"></label>
-        <button id="ha" class="primary">${t('apply')}</button><button id="hx">${t('export_csv')}</button><span id="hn" class="muted small"></span></div>
-        <div class="chart-box xtall"><canvas id="hcv"></canvas></div></div></div>`;
-    root.querySelectorAll('.sigpick input').forEach(c => c.onchange = () => { this.sel = [...root.querySelectorAll('.sigpick input:checked')].map(x => x.value); this.draw(); });
-    root.querySelector('#hc').onclick = () => { root.querySelectorAll('.sigpick input').forEach(c => { c.checked = false; }); this.sel = []; this.draw(); };
-    root.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { this.hours = +b.dataset.h; this.range = null; this.render(root); });
-    const loc = s => new Date(s + ':00+07:00').getTime();
-    root.querySelector('#ha').onclick = () => { this.range = [loc(root.querySelector('#hf').value), loc(root.querySelector('#ht').value)]; this.draw(); };
-    root.querySelector('#hx').onclick = () => this.csv();
-    this.root = root; this.draw();
-  },
-  async draw() {
-    localStorage.setItem('pv20.hist.sel', JSON.stringify(this.sel));
-    const [from, to] = this.range || [Date.now() - this.hours * 36e5, Date.now()];
-    const n = this.root.querySelector('#hn'); n.textContent = t('loading');
-    const data = await S.src.history(this.sel, from, to); this.last = data;
-    const units = [...new Set(this.sel.map(id => BY_ID[id].unit))];
-    const scales = { x: timeAxis({ min: from, max: to }) };
-    units.forEach((u, i) => { scales[`y${i}`] = { position: i % 2 ? 'right' : 'left', title: { display: true, text: u || '—' }, grid: { display: i === 0 } }; });
-    chart(this.root.querySelector('#hcv'), { type: 'line', data: { datasets: this.sel.map((id, i) => ({
-      label: `${sigLabel(id)} [${BY_ID[id].unit}]`, data: (data[id] || []).map(([x, y]) => ({ x, y })), yAxisID: `y${units.indexOf(BY_ID[id].unit)}`,
-      borderColor: PALETTE[i % PALETTE.length], pointRadius: 0, borderWidth: 1.4, spanGaps: 15 * 60e3 })) },
-      options: { parsing: false, scales, plugins: { decimation: { enabled: true, algorithm: 'min-max' } } } });
-    n.textContent = `${this.sel.length} ${t('signals')} · ${Object.values(data).reduce((s, a) => s + a.length, 0)} ${t('points')}`;
-  },
-  csv() {
-    if (!this.last) return;
-    const ts = [...new Set(Object.values(this.last).flatMap(a => a.map(r => r[0])))].sort((a, b) => a - b);
-    const idx = Object.fromEntries(Object.entries(this.last).map(([k, a]) => [k, new Map(a)]));
-    const head = ['time_bkk', ...this.sel.map(id => `${id}[${BY_ID[id].unit}]`)];
-    const lines = [head.join(','), ...ts.map(x => [new Date(x + 7 * 36e5).toISOString().slice(0, 19).replace('T', ' '), ...this.sel.map(id => idx[id]?.get(x) ?? '')].join(','))];
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }));
-    a.download = `pv20_history_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   },
 };
 
@@ -266,7 +218,7 @@ const settingsView = {
   },
 };
 
-export const VIEWS = { sld: sldView, strings: stringsView, panels: panelsView, alarms: alarmsView, events: eventsView, history: historyView,
+export const VIEWS = { sld: sldView, strings: stringsView, panels: panelsView, alarms: alarmsView, events: eventsView, history: trendsView,
   forecast: forecastView, maint: maintView, thermal: thermalView, system: systemView, signals: signalsView, settings: settingsView };
 export const NAV = [
   { title: 'nav_pictures', items: ['sld', 'strings', 'panels'] },

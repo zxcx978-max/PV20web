@@ -4,8 +4,11 @@
 //   ack      { id } | { all: true }          -> acknowledge alarm(s)
 //   mark     { frame_id, marks: [{x,y,severity,note}] }  -> manual hotspot marks on a thermal frame
 //   settings { value: {...} }                -> save config (merged over DEFAULT_CONFIG)
+//   preset_save   { preset: {id?, th, en, folder, spec} } -> shared trend preset (History page)
+//   preset_delete { id }                                 -> remove a shared trend preset
 import { handler, requireKey, body, db, httpError, loadConfig, mergeConfig, logEvent,
          analyzeThermal, thermalAlarmConds, syncAlarms } from './_lib.js';
+import { cleanPreset } from '../public/trendspec.js';
 
 export function cleanMarks(marks, w = 32, h = 24) {
   if (!Array.isArray(marks)) throw httpError(400, 'marks must be an array');
@@ -88,6 +91,36 @@ export default handler(async (req) => {
       await logEvent({ object: 'Settings', state: 'INFO', message_th: 'แก้ไขค่าตั้งระบบ', message_en: 'Settings changed',
         severity: 0, user_name: user });
       return { ok: true, config: mergeConfig(value) };
+    }
+
+    case 'preset_save': {
+      let p;
+      try { p = cleanPreset(b.preset); } catch (e) { throw httpError(400, e.message); }
+      const row = { name_th: p.th, name_en: p.en, folder: p.folder, spec: p.spec, updated_at: now };
+      const id = Number(b.preset?.id);
+      let q;
+      if (Number.isInteger(id) && id > 0) q = D.from('trend_presets').update(row).eq('id', id);
+      else {
+        const { count } = await D.from('trend_presets').select('id', { count: 'exact', head: true });
+        if ((count || 0) >= 200) throw httpError(400, 'too many shared presets (200)');
+        q = D.from('trend_presets').insert({ ...row, created_by: user });
+      }
+      const { data, error } = await q.select('id').single();
+      if (error) throw error;
+      await logEvent({ object: 'Trends', state: 'INFO', message_th: `บันทึกเทรนด์ "${p.th}"`, message_en: `Saved trend "${p.en}"`,
+        severity: 0, user_name: user });
+      return { ok: true, id: data.id };
+    }
+
+    case 'preset_delete': {
+      const id = Number(b.id);
+      if (!Number.isInteger(id)) throw httpError(400, 'id missing');
+      const { data, error } = await D.from('trend_presets').delete().eq('id', id).select('name_th,name_en');
+      if (error) throw error;
+      if (!data?.length) throw httpError(404, 'preset not found');
+      await logEvent({ object: 'Trends', state: 'INFO', message_th: `ลบเทรนด์ "${data[0].name_th}"`,
+        message_en: `Deleted trend "${data[0].name_en || data[0].name_th}"`, severity: 0, user_name: user });
+      return { ok: true };
     }
 
     default: throw httpError(400, 'unknown action');

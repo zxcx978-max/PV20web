@@ -1,7 +1,7 @@
 // Minimal in-memory stand-in for the parts of supabase-js the API uses (tests only)
 const PK = { tags_latest: ['tag'], bundles: ['name'], system_status: ['component'], settings: ['key'],
-  signal_history: ['signal', 'ts'], alarms: ['id'], events: ['id'], thermal_frames: ['id'] };
-const SERIAL = new Set(['alarms', 'events', 'thermal_frames']);
+  signal_history: ['signal', 'ts'], signal_hourly: ['signal', 'ts'], signal_daily: ['signal', 'day'], alarms: ['id'], events: ['id'], thermal_frames: ['id'] };
+const SERIAL = new Set(['alarms', 'events', 'thermal_frames', 'trend_presets']);
 const DEFAULTS = {
   alarms: () => ({ active: true, raised_at: new Date().toISOString(), cleared_at: null, acked_at: null, acked_by: null }),
   events: () => ({ ts: new Date().toISOString() }),
@@ -15,7 +15,8 @@ export function fakeDb() {
 
   class Q {
     constructor(t) { this.t = t; this.f = []; this.op = 'select'; this.ret = false; }
-    select() { if (this.op !== 'select') this.ret = true; return this; }
+    select(c, o = {}) { if (this.op !== 'select') this.ret = true; if (o.head) this.head = true; return this; }
+    delete() { this.op = 'delete'; return this; }
     eq(c, v) { this.f.push(r => r[c] === v); return this; }
     is(c, v) { this.f.push(r => (r[c] ?? null) === v); return this; }
     order(c, o = {}) { this.ord = [c, o.ascending !== false]; return this; }
@@ -40,6 +41,8 @@ export function fakeDb() {
           if (i >= 0) { if (!this.o.ignoreDuplicates) tb[i] = { ...tb[i], ...Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined)) }; out.push(tb[i]); }
           else { tb.push({ ...r }); out.push(r); }
         }
+      } else if (this.op === 'delete') {
+        for (let i = tb.length - 1; i >= 0; i--) if (this.f.every(f => f(tb[i]))) out.push(...tb.splice(i, 1));
       } else if (this.op === 'update') {
         for (const r of tb) if (this.f.every(f => f(r))) { Object.assign(r, this.val); out.push(r); }
       } else {
@@ -48,6 +51,7 @@ export function fakeDb() {
         if (this.lim) out = out.slice(0, this.lim);
       }
       out = out.map(r => ({ ...r }));
+      if (this.head) return { data: null, count: out.length, error: null };
       if (this.op !== 'select' && !this.ret) return { data: null, error: null };
       if (this.one) {
         if (this.one === 'single' && out.length !== 1) return { data: null, error: { message: 'not single' } };
@@ -57,7 +61,9 @@ export function fakeDb() {
     }
     then(res, rej) { try { res(this.run()); } catch (e) { rej(e); } }
   }
-  return { from: t => new Q(t), tables };
+  const rpcCalls = [];
+  return { from: t => new Q(t), tables, rpcCalls,
+    async rpc(name, args) { rpcCalls.push([name, args]); return { data: { hourly: 0, daily: 0 }, error: null }; } };
 }
 
 // fake req/res for Vercel-style handlers

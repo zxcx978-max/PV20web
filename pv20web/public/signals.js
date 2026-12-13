@@ -4,6 +4,8 @@
 // (เทียบแบบไม่สนตัวพิมพ์และเครื่องหมาย) ถ้าชื่อ tag จริงไม่ตรง ให้เพิ่มชื่อลงใน aliases
 // แล้ว deploy ใหม่ — หน้า Signals จะบอกว่า tag ไหนยังไม่ได้จับคู่
 // hist: true = เก็บประวัติทุก 5 นาที (หน้า History)
+// res : 'hour' = สัญญาณรายชั่วโมง (signal_hourly) · 'day' = สัญญาณรายวัน (signal_daily)
+//       ค่าจาก all_tags ของสัญญาณ res:'day' จะถูกเก็บเป็นค่าของ "วันนี้" ด้วย
 // =====================================================================
 
 export const SIGNALS = [
@@ -17,23 +19,23 @@ export const SIGNALS = [
   { id: 'hz',     g: 'ac', unit: 'Hz',  dp: 2, hist: true,  th: 'ความถี่', en: 'Frequency',
     aliases: ['inv.elec_freq', 'inv.grid_frequency', 'inv.frequency', 'inv.freq', 'inv.hz', 'elec_freq'] },
   { id: 'va', g: 'ac', unit: 'V', dp: 1, hist: true, th: 'แรงดันเฟส A', en: 'Voltage L1',
-    aliases: ['inv.a_u', 'inv.va', 'inv.phase_a_voltage', 'inv.voltage_a', 'inv.ua', 'a_u'] },
+    aliases: ['inv.phase_A_V', 'inv.a_u', 'inv.va', 'inv.phase_a_voltage', 'inv.voltage_a', 'inv.ua', 'a_u'] },
   { id: 'vb', g: 'ac', unit: 'V', dp: 1, hist: true, th: 'แรงดันเฟส B', en: 'Voltage L2',
-    aliases: ['inv.b_u', 'inv.vb', 'inv.phase_b_voltage', 'inv.voltage_b', 'inv.ub', 'b_u'] },
+    aliases: ['inv.phase_B_V', 'inv.b_u', 'inv.vb', 'inv.phase_b_voltage', 'inv.voltage_b', 'inv.ub', 'b_u'] },
   { id: 'vc', g: 'ac', unit: 'V', dp: 1, hist: true, th: 'แรงดันเฟส C', en: 'Voltage L3',
-    aliases: ['inv.c_u', 'inv.vc', 'inv.phase_c_voltage', 'inv.voltage_c', 'inv.uc', 'c_u'] },
+    aliases: ['inv.phase_C_V', 'inv.c_u', 'inv.vc', 'inv.phase_c_voltage', 'inv.voltage_c', 'inv.uc', 'c_u'] },
   { id: 'vab', g: 'ac', unit: 'V', dp: 1, hist: false, th: 'แรงดัน L1-L2', en: 'Voltage L1-L2',
-    aliases: ['inv.ab_u', 'inv.vab', 'inv.uab', 'ab_u'] },
+    aliases: ['inv.AB_V', 'inv.ab_u', 'inv.vab', 'inv.uab', 'ab_u'] },
   { id: 'vbc', g: 'ac', unit: 'V', dp: 1, hist: false, th: 'แรงดัน L2-L3', en: 'Voltage L2-L3',
-    aliases: ['inv.bc_u', 'inv.vbc', 'inv.ubc', 'bc_u'] },
+    aliases: ['inv.BC_V', 'inv.bc_u', 'inv.vbc', 'inv.ubc', 'bc_u'] },
   { id: 'vca', g: 'ac', unit: 'V', dp: 1, hist: false, th: 'แรงดัน L3-L1', en: 'Voltage L3-L1',
-    aliases: ['inv.ca_u', 'inv.vca', 'inv.uca', 'ca_u'] },
+    aliases: ['inv.CA_V', 'inv.ca_u', 'inv.vca', 'inv.uca', 'ca_u'] },
   { id: 'ia', g: 'ac', unit: 'A', dp: 2, hist: true, th: 'กระแสเฟส A', en: 'Current L1',
-    aliases: ['inv.a_i', 'inv.ia', 'inv.phase_a_current', 'inv.current_a', 'a_i'] },
+    aliases: ['inv.phase_A_I', 'inv.a_i', 'inv.ia', 'inv.phase_a_current', 'inv.current_a', 'a_i'] },
   { id: 'ib', g: 'ac', unit: 'A', dp: 2, hist: true, th: 'กระแสเฟส B', en: 'Current L2',
-    aliases: ['inv.b_i', 'inv.ib', 'inv.phase_b_current', 'inv.current_b', 'b_i'] },
+    aliases: ['inv.phase_B_I', 'inv.b_i', 'inv.ib', 'inv.phase_b_current', 'inv.current_b', 'b_i'] },
   { id: 'ic', g: 'ac', unit: 'A', dp: 2, hist: true, th: 'กระแสเฟส C', en: 'Current L3',
-    aliases: ['inv.c_i', 'inv.ic', 'inv.phase_c_current', 'inv.current_c', 'c_i'] },
+    aliases: ['inv.phase_C_I', 'inv.c_i', 'inv.ic', 'inv.phase_c_current', 'inv.current_c', 'c_i'] },
   // ---- DC strings
   ...[1, 2, 3, 4].flatMap(n => [
     { id: `pv${n}_v`, g: 'dc', unit: 'V', dp: 1, hist: true, th: `แรงดัน PV${n}`, en: `PV${n} voltage`,
@@ -70,14 +72,35 @@ export const SIGNALS = [
   { id: 'avg7_kwh', g: 'plant', unit: 'kWh', dp: 2, hist: false, th: 'เฉลี่ย 7 วัน', en: '7-day average',
     aliases: ['energy.avg_7d', 'energy.avg7d', 'plant.avg_7d', 'energy.avg_7d_kwh'] },
   // ---- weather (Open-Meteo daily from collector)
-  { id: 'wx_tmax', g: 'wx', unit: '°C', dp: 1, hist: false, th: 'อุณหภูมิสูงสุด', en: 'Temp max',
+  { id: 'wx_tmax', g: 'wx', res: 'day', unit: '°C', dp: 1, hist: false, th: 'อุณหภูมิสูงสุด', en: 'Temp max',
     aliases: ['weather.temp_max'] },
-  { id: 'wx_tmin', g: 'wx', unit: '°C', dp: 1, hist: false, th: 'อุณหภูมิต่ำสุด', en: 'Temp min',
+  { id: 'wx_tmin', g: 'wx', res: 'day', unit: '°C', dp: 1, hist: false, th: 'อุณหภูมิต่ำสุด', en: 'Temp min',
     aliases: ['weather.temp_min'] },
-  { id: 'wx_solar', g: 'wx', unit: 'MJ/m²', dp: 1, hist: false, th: 'พลังงานแสงอาทิตย์', en: 'Solar energy',
+  { id: 'wx_solar', g: 'wx', res: 'day', unit: 'MJ/m²', dp: 1, hist: false, th: 'พลังงานแสงอาทิตย์', en: 'Solar energy',
     aliases: ['weather.solar_mj', 'weather.solar_MJ'] },
-  { id: 'wx_rain', g: 'wx', unit: 'mm', dp: 1, hist: false, th: 'ฝน', en: 'Rain',
+  { id: 'wx_rain', g: 'wx', res: 'day', unit: 'mm', dp: 1, hist: false, th: 'ฝน', en: 'Rain',
     aliases: ['weather.rain_mm'] },
+  { id: 'wx_tmean', g: 'wx', res: 'day', unit: '°C', dp: 1, hist: false, th: 'อุณหภูมิเฉลี่ย', en: 'Temp mean', aliases: [] },
+  // ---- energy / weather / air quality history (hourly + daily, imported from the Acer files)
+  { id: 'hour_kwh', g: 'plant', res: 'hour', unit: 'kWh', dp: 2, hist: false, th: 'พลังงานรายชั่วโมง', en: 'Hourly energy', aliases: [] },
+  { id: 'day_yield', g: 'plant', res: 'day', unit: 'kWh/kWp', dp: 3, hist: false, th: 'ผลผลิตจำเพาะรายวัน', en: 'Specific yield', aliases: [] },
+  { id: 'wx_ghi', g: 'wx', res: 'hour', unit: 'W/m²', dp: 0, hist: false, th: 'รังสีอาทิตย์ (โมเดลอากาศ)', en: 'Irradiance (weather model)', aliases: [] },
+  { id: 'wx_temp', g: 'wx', res: 'hour', unit: '°C', dp: 1, hist: false, th: 'อุณหภูมิอากาศ (โมเดลอากาศ)', en: 'Air temperature (weather model)', aliases: [] },
+  { id: 'wx_cloud', g: 'wx', res: 'hour', unit: '%', dp: 0, hist: false, th: 'เมฆปกคลุม', en: 'Cloud cover', aliases: [] },
+  { id: 'wx_rh', g: 'wx', res: 'hour', unit: '%', dp: 0, hist: false, th: 'ความชื้นสัมพัทธ์', en: 'Relative humidity', aliases: [] },
+  { id: 'wx_rainh', g: 'wx', res: 'hour', unit: 'mm', dp: 1, hist: false, th: 'ฝนรายชั่วโมง', en: 'Rain per hour', aliases: [] },
+  { id: 'wx_wind', g: 'wx', res: 'hour', unit: 'km/h', dp: 1, hist: false, th: 'ความเร็วลม (โมเดลอากาศ)', en: 'Wind (weather model)', aliases: [] },
+  { id: 'aq_pm25', g: 'aq', res: 'hour', unit: 'µg/m³', dp: 1, hist: false, th: 'PM2.5', en: 'PM2.5', aliases: [] },
+  { id: 'aq_pm10', g: 'aq', res: 'hour', unit: 'µg/m³', dp: 1, hist: false, th: 'PM10', en: 'PM10', aliases: [] },
+  { id: 'aq_aod', g: 'aq', res: 'hour', unit: 'AOD', dp: 2, hist: false, th: 'ฝุ่นในชั้นบรรยากาศ (AOD)', en: 'Aerosol optical depth', aliases: [] },
+  { id: 'aq_pm25_kmutt', g: 'aq', res: 'hour', unit: 'µg/m³', dp: 1, hist: false, th: 'PM2.5 สถานี มจธ.', en: 'PM2.5 KMUTT station', aliases: [] },
+  { id: 'fc_hkwh', g: 'ana', res: 'hour', unit: 'kWh', dp: 2, hist: false, th: 'พยากรณ์พลังงานรายชั่วโมง', en: 'Forecast hourly energy', aliases: [] },
+  { id: 'fc_dkwh', g: 'ana', res: 'day', unit: 'kWh', dp: 1, hist: false, th: 'พยากรณ์พลังงานรายวัน', en: 'Forecast daily energy', aliases: [] },
+  { id: 'ana_pr', g: 'ana', res: 'day', unit: '%', dp: 1, hist: false, th: 'PR รายวัน (ปรับอุณหภูมิ)', en: 'Daily PR (temp. corrected)', aliases: [] },
+  { id: 'ana_soil', g: 'ana', res: 'day', unit: '%', dp: 1, hist: false, th: 'การสูญเสียจากฝุ่น', en: 'Soiling loss', aliases: [] },
+  { id: 'ana_health', g: 'ana', res: 'day', unit: '', dp: 1, hist: false, th: 'ดัชนีสุขภาพระบบ', en: 'Health index', aliases: [] },
+  ...[1, 2, 3, 4].map(n => ({ id: `ana_str${n}`, g: 'ana', res: 'day', unit: '% dev', dp: 1, hist: false,
+    th: `PV${n} ต่างจากค่ากลาง`, en: `PV${n} deviation`, aliases: [] })),
   // ---- ESP32 weather station / sensors (sensor_tags.csv) — เตรียมไว้
   { id: 'sens_poa', g: 'sens', unit: 'W/m²', dp: 0, hist: true, th: 'ความเข้มแสงบนแผง', en: 'POA irradiance', aliases: ['sens.poa_wm2'] },
   { id: 'sens_ghi', g: 'sens', unit: 'W/m²', dp: 0, hist: false, th: 'ความเข้มแสงแนวราบ', en: 'GHI', aliases: ['sens.ghi_wm2'] },
