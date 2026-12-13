@@ -7,6 +7,7 @@ import { forecastView, maintView, taskTable } from './fcmaint.js';
 import { thermalView, panelMapHtml } from './thermalview.js';
 import { DEFAULT_CONFIG } from './signals.js';
 import { trendsView } from './trends.js';
+import { inverterSleeping } from './analysis.js';
 
 const refreshNow = () => document.dispatchEvent(new CustomEvent('pv20-refresh'));
 const empty = cols => `<tr><td colspan="${cols}" class="muted center">${t('no_rows')}</td></tr>`;
@@ -139,7 +140,7 @@ const systemView = {
       lamp(S.demo ? 'warn' : 'ok', t('cloud'), S.demo ? t('demo_note') : `Supabase ✓ · ${fmtTime(S.loadedAt?.toISOString())}`),
       lamp(!up ? 'na' : age('uploader') > A.link_lost_min ? 'bad' : 'ok', t('uploader'), up ? `${t('last_seen')}: ${fmtTime(up.updated_at)} (${ageText(up.updated_at)})<br>
         host: ${esc(up.data.host || '—')} · v${esc(up.data.version || '?')} · errors: ${up.data.errors ?? 0}` : t('link_unknown')),
-      lamp(!fa ? 'na' : ageMin(fa.file_ts) > A.stale_min ? 'bad' : sv('data_valid') === 0 ? 'warn' : 'ok', t('collector'),
+      lamp(!fa ? 'na' : ageMin(fa.file_ts) > A.stale_min ? 'bad' : sv('data_valid') === 0 && !inverterSleeping(S.sig, S.data.config).off ? 'warn' : 'ok', t('collector'),
         fa ? `all_tags.csv: ${fmtTime(fa.file_ts)} (${ageText(fa.file_ts)})<br>${fa.rows} tags · data_valid = ${sv('data_valid') ?? '—'}` : '—'),
       lamp(!hb.hourly ? 'na' : hbBad || hourlyAge > 130 ? 'bad' : 'ok', t('analytics_hb'), hb.hourly ? `hourly: ${fmtTime(bkk(hb.hourly.last_ok))} (${ageText(bkk(hb.hourly.last_ok))})<br>
         analytics_tags.csv: ${fan ? ageText(fan.file_ts) : '—'} · ana.stale = ${S.ana['ana.stale'] ?? '—'}` : '—'),

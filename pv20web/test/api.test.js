@@ -111,7 +111,8 @@ test('ingest rejects a wrong key', async () => {
   assert.equal(r.statusCode, 401);
 });
 
-test('ingest tags -> tags_latest, history, alarm after 3 persistent cycles, then clear', async () => {
+test('ingest tags -> tags_latest, history, alarm after 3 persistent cycles, then clear', async (tt) => {
+  tt.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-13T05:00:00Z') });   // 12:00 Bangkok, sun up
   const d = fresh();
   const ts = new Date().toISOString();
   const rows = (pv3) => [
@@ -270,4 +271,17 @@ test('admin preset_save / preset_delete', async () => {
   assert.equal(D.tables.trend_presets.length, 1); assert.equal(D.tables.trend_presets[0].name_th, 'ใหม่');
   const del = await call(admin, { headers: h, body: { action: 'preset_delete', id: ok.payload.id } });
   assert.equal(del.statusCode, 200); assert.equal(D.tables.trend_presets.length, 0);
+});
+
+test('night / low sun: data_valid = 0 and V/Hz/string checks are suppressed, daylight still alarms', async () => {
+  const { sunElevation, inverterSleeping } = await import('../public/analysis.js');
+  const at = h => new Date(`2026-12-13T${h}:00+07:00`);
+  assert.ok(sunElevation(at('12:00'), 13.651, 100.4943) > 50);
+  assert.ok(sunElevation(at('18:22'), 13.651, 100.4943) < 0);
+  const S2 = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { value: v, ts: '2026-12-13T11:20:00Z' }]));
+  const bad = S2({ data_valid: 0, ac_kw: 0, va: 0, hz: 0, pv1_i: 0, pv2_i: 0, pv3_i: 0, pv4_i: 0 });
+  assert.deepEqual(evaluateTagAlarms(bad, {}, cfg, at('18:22')).map(c => c.key), []);
+  assert.deepEqual(evaluateTagAlarms(bad, {}, cfg, at('06:50')).map(c => c.key), []);        // dawn, still dark for the inverter
+  assert.ok(inverterSleeping(S2({ ac_kw: 1.2 }), cfg, at('07:20')).off === false);            // producing -> awake
+  assert.deepEqual(evaluateTagAlarms(bad, {}, cfg, at('12:00')).map(c => c.key), ['DATA_INVALID']);
 });

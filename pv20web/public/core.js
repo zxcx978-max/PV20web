@@ -1,6 +1,7 @@
 // Shared state + helpers for the web page
 import { BY_ID, SIGNALS } from './signals.js';
 import { t, tl, getLang } from './i18n.js';
+import { inverterSleeping } from './analysis.js';
 
 export const S = {
   src: null, demo: false, data: null,          // data = { tags, bundles, status, alarms, events, frames, config }
@@ -58,7 +59,7 @@ export function sv(id) { const r = S.sig[id]; return r ? r.value : null; }
 export function quality(id) {
   const r = S.sig[id];
   if (!r) return 'none';
-  if (sv('data_valid') === 0 && r.src === 'all_tags') return 'invalid';
+  if (sv('data_valid') === 0 && r.src === 'all_tags' && !inverterSleeping(S.sig, S.data.config).off) return 'invalid';
   const ft = S.status['file:all_tags']?.data?.file_ts || r.ts;
   if (ageMin(ft) > (S.data.config.alarms.stale_min || 15)) return 'old';
   return 'ok';

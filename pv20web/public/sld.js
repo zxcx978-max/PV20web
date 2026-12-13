@@ -1,3 +1,4 @@
+import { inverterSleeping } from './analysis.js';
 // Single line diagram: PV1–PV4 → MPPT1/2 → inverter → AC bus → meter → grid
 import { t, tl } from './i18n.js';
 import { S, sv, quality, fmt, esc, openTrend, BY_ID, ageText, fmtDate } from './core.js';
@@ -151,7 +152,7 @@ export const sldView = {
       const d = c[`str${n}_devv`], el = root.querySelector(`[data-calc="str${n}_dev"]`);
       el.setAttribute('class', `dev ${d === null ? '' : Math.abs(d) > S.data.config.alarms.string_dev_pct ? 'bad' : Math.abs(d) > 5 ? 'warn' : 'ok'}`);
     }
-    const invalid = sv('data_valid') === 0, old = quality('ac_kw') === 'old';
+    const invalid = sv('data_valid') === 0 && !inverterSleeping(S.sig, S.data.config).off, old = quality('ac_kw') === 'old';
     const en = { ac: sv('ac_kw') > 0.05, mppt1: sv('pv1_i') > 0.1 || sv('pv2_i') > 0.1, mppt2: sv('pv3_i') > 0.1 || sv('pv4_i') > 0.1 };
     for (let n = 1; n <= 4; n++) en[`pv${n}`] = sv(`pv${n}_i`) > 0.1;
     root.querySelectorAll('[data-line]').forEach(l => {

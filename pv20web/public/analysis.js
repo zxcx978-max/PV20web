@@ -6,6 +6,31 @@
 export const median = a => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const num = v => (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) ? null : Number(v);
 
+/** sun elevation in degrees (NOAA approximation, good to ~0.5°) */
+export function sunElevation(date, lat, lon) {
+  const rad = Math.PI / 180, d = date.getTime() / 864e5 + 2440587.5 - 2451545.0;
+  const g = (357.529 + 0.98560028 * d) * rad, q = 280.459 + 0.98564736 * d;
+  const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad, e = (23.439 - 0.00000036 * d) * rad;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const gmst = (18.697374558 + 24.06570982441908 * d) % 24;
+  const ha = ((gmst * 15 + lon) * rad) - ra;
+  return Math.asin(Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha)) / rad;
+}
+
+/**
+ * Is the inverter legitimately off (night, or dawn/dusk shutdown with too little light)?
+ * night  : sun below alarms.night_sun_elev_deg (default 3°)
+ * low    : sun below alarms.low_sun_elev_deg (default 15°) and AC power ~ 0
+ */
+export function inverterSleeping(sig, cfg, now = new Date()) {
+  const A = cfg.alarms, P = cfg.plant || {};
+  const elev = sunElevation(now, P.lat ?? 13.651, P.lon ?? 100.4943);
+  const p = num(sig.ac_kw?.value);
+  const night = elev < (A.night_sun_elev_deg ?? 3);
+  const low = elev < (A.low_sun_elev_deg ?? 15) && (p === null || p < 0.05);
+  return { off: night || low, night, elev };
+}
+
 /**
  * Evaluate tag-based alarm conditions.
  * sig  : { signalId: {value, ts} }   (from all_tags / sensor)
@@ -28,13 +53,15 @@ export function evaluateTagAlarms(sig, ana, cfg, now = new Date(), fileTs = null
       en: `Inverter data stale for ${Math.round(ageMin)} min (collector stopped?)`,
       value: Math.round(ageMin), limit: `> ${A.stale_min} min`, persist: 1 });
   }
-  if (v('data_valid') === 0) out.push({ key: 'DATA_INVALID', severity: 2, object: 'Collector FusionSolar',
+  // the inverter shuts down without sun: then an incomplete cycle / missing V, Hz, I is normal
+  const sleep = inverterSleeping(sig, cfg, now);
+  if (v('data_valid') === 0 && !sleep.off) out.push({ key: 'DATA_INVALID', severity: 2, object: 'Collector FusionSolar',
     th: 'ข้อมูลรอบล่าสุดไม่ครบ (data_valid = 0)', en: 'Last data cycle incomplete (data_valid = 0)',
-    value: 0, limit: '= 0', persist: 1 });
+    value: 0, limit: '= 0', persist: 2 });
 
   // --- string current mismatch (daytime only)
   const cur = [1, 2, 3, 4].map(n => v(`pv${n}_i`));
-  if (cur.every(c => c !== null)) {
+  if (!sleep.off && cur.every(c => c !== null)) {
     const med = median(cur);
     if (med >= A.string_min_current_a) {
       cur.forEach((c, i) => {
@@ -50,7 +77,7 @@ export function evaluateTagAlarms(sig, ana, cfg, now = new Date(), fileTs = null
 
   // --- inverter temperature
   const t = v('inv_temp');
-  if (t !== null && t >= A.inv_temp_warn) {
+  if (!sleep.off && t !== null && t >= A.inv_temp_warn) {
     const sev = t >= A.inv_temp_alarm ? 2 : 1;
     out.push({ key: 'INV_TEMP', severity: sev, object: 'Inverter SUN2000-20KTL',
       th: `อุณหภูมิอินเวอร์เตอร์สูง ${t.toFixed(1)} °C`, en: `Inverter temperature high ${t.toFixed(1)} °C`,
@@ -61,12 +88,12 @@ export function evaluateTagAlarms(sig, ana, cfg, now = new Date(), fileTs = null
   const lo = A.v_nom * (1 - A.v_tol_pct / 100), hi = A.v_nom * (1 + A.v_tol_pct / 100);
   for (const [id, ph] of [['va', 'L1'], ['vb', 'L2'], ['vc', 'L3']]) {
     const x = v(id);
-    if (x !== null && x > 50 && (x < lo || x > hi)) out.push({ key: `GRID_V:${ph}`, severity: 2, object: `Grid ${ph}`,
+    if (!sleep.off && x !== null && x > 50 && (x < lo || x > hi)) out.push({ key: `GRID_V:${ph}`, severity: 2, object: `Grid ${ph}`,
       th: `แรงดันเฟส ${ph} หลุดช่วง ${x.toFixed(1)} V`, en: `Voltage ${ph} out of range ${x.toFixed(1)} V`,
       value: x, limit: `${lo.toFixed(0)}–${hi.toFixed(0)} V`, persist: A.persist_samples });
   }
   const hz = v('hz');
-  if (hz !== null && hz > 1 && (hz < A.hz_min || hz > A.hz_max)) out.push({ key: 'GRID_HZ', severity: 2, object: 'Grid',
+  if (!sleep.off && hz !== null && hz > 1 && (hz < A.hz_min || hz > A.hz_max)) out.push({ key: 'GRID_HZ', severity: 2, object: 'Grid',
     th: `ความถี่หลุดช่วง ${hz.toFixed(2)} Hz`, en: `Frequency out of range ${hz.toFixed(2)} Hz`,
     value: hz, limit: `${A.hz_min}–${A.hz_max} Hz`, persist: A.persist_samples });
 

@@ -137,7 +137,7 @@ export const INVERTER_LOG_COLUMNS = {
 // ค่าตั้งเริ่มต้น (แก้ได้จากหน้า Settings — เก็บใน settings.config)
 export const DEFAULT_CONFIG = {
   plant: { name: 'PV20 KMUTT 20 kW', kwp: 18.72, strings: 4, panels_per_string: 18, panel_w: 260,
-           inverter: 'SUN2000-20KTL', mppt_pairs: [[1, 2], [3, 4]] },
+           inverter: 'SUN2000-20KTL', mppt_pairs: [[1, 2], [3, 4]], lat: 13.651, lon: 100.4943 },
   alarms: {
     stale_min: 15,            // all_tags.csv เก่ากว่านี้ = collector หยุด
     link_lost_min: 20,        // ไม่ได้รับอะไรจากเครื่อง Acer นานกว่านี้ (pg_cron)
@@ -146,6 +146,8 @@ export const DEFAULT_CONFIG = {
     inv_temp_warn: 65, inv_temp_alarm: 75,
     v_nom: 230, v_tol_pct: 10, hz_min: 49.5, hz_max: 50.5,
     hotspot_dt_warn: 10, hotspot_dt_alarm: 20,
+    night_sun_elev_deg: 3,    // ดวงอาทิตย์ต่ำกว่านี้ = กลางคืน อินเวอร์เตอร์ดับเป็นปกติ (ไม่ alarm data_valid/V/Hz/สตริง)
+    low_sun_elev_deg: 15,     // เช้า/เย็น: ต่ำกว่านี้และกำลังไฟ ~0 = อินเวอร์เตอร์ปิดเพราะแสงไม่พอ
     analytics_status: true,   // ใช้สถานะ mt.*_status จากระบบ analytics เป็น alarm ด้วย
   },
   thermal: {
