@@ -1,0 +1,10 @@
+{
+ "at": "2026-12-13T00:20:21",
+ "days": 4,
+ "drift": false,
+ "why": "ok over 4 days",
+ "mae_daily": 12.937500000000002,
+ "bias_pct": -13.513513513513512,
+ "backtest_mae_daily": 9.337708298772537,
+ "mae_ratio": 1.3855112610125833
+}

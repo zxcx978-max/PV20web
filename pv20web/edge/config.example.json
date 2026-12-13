@@ -1,0 +1,10 @@
+{
+  "base_url": "https://YOUR-PROJECT.vercel.app",
+  "ingest_key": "ใส่ค่า INGEST_KEY เดียวกับที่ตั้งใน Vercel (หรือใช้ตัวแปรระบบ PV20_INGEST_KEY แทน)",
+  "collector_dir": "C:\\Users\\Acer\\Desktop\\DATA\\Fusionsolar20Kw",
+  "analytics_dir": "C:\\Users\\Acer\\Desktop\\DATA\\Forecast\\analytics",
+  "thermal_inbox": "C:\\Users\\Acer\\Desktop\\DATA\\thermal_inbox",
+  "thermal_default_device": "cam1",
+  "heartbeat_min": 5,
+  "timeout_s": 30
+}
